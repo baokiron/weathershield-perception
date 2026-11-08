@@ -11,28 +11,31 @@ const SplitDashboard: React.FC = () => {
   const [detections, setDetections] = useState<DetectionItem[]>([]);
 
   const handleImageSelect = async (file: File) => {
+    
     const previewUrl = URL.createObjectURL(file);
     setImageUrl(previewUrl);
-    setIsLoading(true)
-    setError(null)
+    setIsLoading(true);
+    setError(null);
 
     try {
       const formData = new FormData();
       formData.append('image', file);
 
-      // gọi POST tới http://localhost:5000/upload, truyền formData
-      await axios.post('http://localhost:5000/upload', formData);
+      // Cần giữ lại response này để lấy filename vừa lưu
+      const uploadResponse = await axios.post('http://localhost:5000/upload', formData);
+      const { filename } = uploadResponse.data;
 
-      // gọi tiếp POST tới http://localhost:5000/api/v1/detect
-      const detectResponse = await axios.post<DetectionResponse>('http://localhost:5000/api/v1/detect')
+      // Gửi kèm filename để Backend biết bản ghi này ứng với ảnh nào
+      const detectResponse = await axios.post<DetectionResponse>(
+        'http://localhost:5000/api/v1/detect',
+        { filename }
+      );
 
-      // lấy mảng detections từ response, set vào state
       setDetections(detectResponse.data.detections);
-
     } catch (err) {
-      setError('Upload or anything else, try again')
+      setError('Upload or anything else, try again');
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
     }
   };
 
