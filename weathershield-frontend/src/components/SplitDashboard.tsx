@@ -4,6 +4,8 @@ import BoundingBoxCanvas from './BoundingBoxCanvas';
 import ImageUploader from './ImageUploader';
 import type { DetectionItem, DetectionResponse } from '../types/detection';
 
+const API_URL = import.meta.env.VITE_API_URL;
+
 const SplitDashboard: React.FC = () => {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -22,12 +24,12 @@ const SplitDashboard: React.FC = () => {
       formData.append('image', file);
 
       // Cần giữ lại response này để lấy filename vừa lưu
-      const uploadResponse = await axios.post('http://localhost:5000/upload', formData);
+      const uploadResponse = await axios.post(`${API_URL}/upload`, formData);
       const { filename } = uploadResponse.data;
 
       // Gửi kèm filename để Backend biết bản ghi này ứng với ảnh nào
       const detectResponse = await axios.post<DetectionResponse>(
-        'http://localhost:5000/api/v1/detect',
+        `${API_URL}/api/v1/detect`,
         { filename }
       );
 
