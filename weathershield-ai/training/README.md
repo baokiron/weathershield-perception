@@ -6,7 +6,7 @@ How `models/best.pt` / `models/best.onnx` were produced, and how to reproduce or
 |---|---|
 | `WeatherShield_Train.ipynb` | End-to-end Colab notebook: data download, weather split, YOLO labels, training, evaluation |
 | `eval_model.py` | Evaluation script (mAP per weather, raw vs. OpenCV-enhanced, confusion matrix, F1 curve) |
-| `results/` | Plots from the training/evaluation runs (confusion matrix, F1 curve, training curves); added separately |
+| `results/` | Plots from the training and evaluation runs (see below) |
 
 ## 1. Data
 
@@ -40,6 +40,12 @@ Google Colab, Tesla T4, Ultralytics 8.4, PyTorch 2.14.
 | Optimizer | AdamW, lr0 = 0.001, cosine LR |
 | Augmentation | HSV shift (h 0.015, s 0.7, v 0.4), scale 0.5 |
 
+![Training curves](results/training_curves.png)
+
+Losses are still falling and validation mAP50 (≈0.48 at epoch 20) is still rising, so the model
+had **not converged** after 20 epochs; longer training is the cheapest improvement.
+Class balance of the training labels: [results/train_label_distribution.jpg](results/train_label_distribution.jpg).
+
 ## 3. Results (bad-weather test set, `eval_model.py` with Ultralytics `model.val` defaults)
 
 | Suite | Images | mAP50 | mAP50-95 | P | R | car | pedestrian | rider | traffic light |
@@ -52,9 +58,25 @@ Google Colab, Tesla T4, Ultralytics 8.4, PyTorch 2.14.
 
 Inference speed on the T4 GPU: about 5 ms per image.
 
+| Confusion matrix (normalized, all bad weather) | F1 curve |
+|---|---|
+| ![Confusion matrix](results/all_raw/confusion_matrix_normalized.png) | ![F1 curve](results/all_raw/F1_curve.png) |
+
+More plots: [PR curve](results/all_raw/PR_curve.png),
+[raw counts](results/all_raw/confusion_matrix.png),
+[sample predictions](results/all_raw/sample_predictions.jpg) vs. [ground truth](results/all_raw/sample_ground_truth.jpg),
+OpenCV-enhanced ([confusion](results/all_enhanced/confusion_matrix_normalized.png), [F1](results/all_enhanced/F1_curve.png), [PR](results/all_enhanced/PR_curve.png)),
+and per weather: rain ([confusion](results/rain/confusion_matrix_normalized.png), [PR](results/rain/PR_curve.png)),
+night ([confusion](results/night/confusion_matrix_normalized.png), [PR](results/night/PR_curve.png)),
+fog ([confusion](results/fog/confusion_matrix_normalized.png), [PR](results/fog/PR_curve.png)).
+
 **Observations**
 
-- `car` is detected well (AP50 ≈ 0.69); `pedestrian` and `rider` are weak (small objects, few samples).
+- `car` is detected well (AP50 ≈ 0.69, 84% of cars matched in the confusion matrix);
+  `pedestrian` and `rider` are weak (small objects, few samples).
+- 30% of riders are predicted as `pedestrian`, which is the main class confusion
+  (a rider is a person on a bike/motorbike, visually very close to a pedestrian).
+- 16–30% of the objects in each class are missed entirely (predicted as background).
 - Precision > recall: the model mostly *misses* small objects rather than producing false alarms.
 - OpenCV enhancement helps `pedestrian` (+2.5 pts) but lowers overall mAP50 by 1.3 pts, most
   likely because the model was trained on raw images only.
