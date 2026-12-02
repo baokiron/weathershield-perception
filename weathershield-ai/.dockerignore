@@ -20,3 +20,4 @@ runs/
 Dockerfile
 .dockerignore
 models/*.pt
+training/

@@ -49,6 +49,8 @@ Errors: `400` undecodable image, `413` too large, `415` not an image, `422` bad 
 
 ## Model
 
+Training notebook, evaluation script and full results: [training/](training/README.md).
+
 YOLOv8s fine-tuned on 2,000 BDD100K images (500 per weather condition), 20 epochs, imgsz 640,
 then exported to ONNX (`models/best.onnx`, dynamic input shape). Detections match the
 PyTorch model exactly (0 px box difference on the sample images) at `IOU_THRESHOLD=0.5`.
