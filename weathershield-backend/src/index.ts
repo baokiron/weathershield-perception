@@ -1,22 +1,26 @@
 import 'dotenv/config';
 import dns from 'dns';
-import fs from 'fs';
-import path from 'path';
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import multer from 'multer';
 import mongoose from 'mongoose';
 import { detectImage } from './controller/detectionController';
 import { getMetrics } from './controller/metricsController';
+import {
+  isCloudinaryConfigured,
+  uploadImageBuffer,
+} from './services/cloudinaryService';
 
 // Force reliable DNS servers — fixes mongodb+srv:// resolution issues on some networks
 dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 const app = express();
 const port = process.env.PORT || 5000;
-const uploadsDir = path.join(process.cwd(), 'uploads');
 
-fs.mkdirSync(uploadsDir, { recursive: true });
+// Render runs behind a reverse proxy; required for accurate client IP in rate-limit
+app.set('trust proxy', 1);
 
 const mongoUri = process.env.MONGODB_URI;
 if (!mongoUri) {
@@ -38,28 +42,25 @@ const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173')
   .split(',')
   .map((origin) => origin.trim().replace(/\/$/, ''));
 
+app.use(helmet());
 app.use(
   cors({
     origin: allowedOrigins,
   })
 );
 app.use(express.json());
-app.use('/uploads', express.static(uploadsDir));
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, uploadsDir);
-  },
-  filename: (_req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    const ext = path.extname(file.originalname);
-    cb(null, file.fieldname + '-' + uniqueSuffix + ext);
-  },
+const heavyRouteLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { message: 'Too many requests, please try again later.' },
 });
 
 const upload = multer({
-  storage,
-  limits: { fileSize: 5 * 1024 * 1024 },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (!file.mimetype.startsWith('image/')) {
       cb(new Error('Only image files are allowed'));
@@ -73,11 +74,11 @@ app.get('/', (_req, res) => {
   res.status(200).send('test for server');
 });
 
-app.post('/upload', (req, res) => {
-  upload.single('image')(req, res, (err) => {
+app.post('/upload', heavyRouteLimiter, (req, res) => {
+  upload.single('image')(req, res, async (err) => {
     if (err instanceof multer.MulterError) {
       const message =
-        err.code === 'LIMIT_FILE_SIZE' ? 'File too large (max 5MB)' : err.message;
+        err.code === 'LIMIT_FILE_SIZE' ? 'File too large (max 10MB)' : err.message;
       res.status(400).json({ message });
       return;
     }
@@ -94,11 +95,31 @@ app.post('/upload', (req, res) => {
       return;
     }
 
-    res.status(200).json({ msg: 'Success!', filename: req.file.filename });
+    if (!isCloudinaryConfigured()) {
+      res.status(500).json({
+        message: 'Cloudinary is not configured in environment variables',
+      });
+      return;
+    }
+
+    try {
+      const result = await uploadImageBuffer(req.file.buffer);
+      res.status(200).json({
+        msg: 'Success!',
+        imageUrl: result.secureUrl,
+        publicId: result.publicId,
+        filename: result.secureUrl,
+      });
+    } catch (uploadErr) {
+      console.error('Cloudinary upload error:', uploadErr);
+      res.status(502).json({
+        message: 'Failed to upload image to Cloudinary',
+      });
+    }
   });
 });
 
-app.post('/api/v1/detect', detectImage);
+app.post('/api/v1/detect', heavyRouteLimiter, detectImage);
 app.get('/api/v1/metrics', getMetrics);
 
 app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
