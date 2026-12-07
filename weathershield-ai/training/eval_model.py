@@ -1,13 +1,3 @@
-"""Evaluate a trained WeatherShield YOLOv8 model on the bad-weather test sets.
-
-Usage (Colab, after running the dataset cells of WeatherShield_Train.ipynb):
-    python eval_model.py <weights.pt> <dataset_dir> <output_dir>
-
-Runs `model.val` on five suites (all raw, all OpenCV-enhanced, rain, fog, night),
-prints mAP50 / mAP50-95 / precision / recall plus per-class AP50, and saves the
-confusion matrix and F1 / PR curves for each suite under <output_dir>/eval_<suite>/.
-"""
-
 import sys
 
 from ultralytics import YOLO
