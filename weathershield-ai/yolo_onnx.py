@@ -1,9 +1,3 @@
-"""Pre/post-processing for a YOLOv8 detection model exported to ONNX (no torch needed).
-
-Mirrors ultralytics' inference path: minimal letterbox (pad to a multiple of the stride),
-BGR->RGB, /255, NCHW; output [1, 4 + nc, N] -> confidence filter -> per-class NMS.
-"""
-
 import ast
 from typing import NamedTuple
 
